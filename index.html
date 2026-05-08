@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ระบบตรวจสอบยารับเข้า Substock</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{
+    --primary:#0d6efd;--success:#198754;--danger:#dc3545;--warning:#ffc107;
+    --bg:#eef2f7;--card:#fff;--text:#212529;--muted:#6c757d;--border:#dee2e6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Sarabun","Noto Sans Thai",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:16px}
+  header{background:var(--primary);color:#fff;padding:10px 14px;position:sticky;top:0;z-index:50;box-shadow:0 2px 4px rgba(0,0,0,.12)}
+  header h1{margin:0;font-size:17px;font-weight:600}
+  header .sub{font-size:12px;opacity:.92;margin-top:2px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+  main{padding:10px;max-width:720px;margin:0 auto;padding-bottom:60px}
+  .card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .card h2{margin:0 0 10px 0;font-size:14px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;font-weight:500}
+  input[type=text],input[type=number],input[type=url],select,textarea{
+    width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font-size:15px;font-family:inherit;background:#fff;
+  }
+  input[readonly]{background:#f6f8fa;color:#333}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(13,110,253,.15)}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  button{
+    padding:11px 14px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;
+    transition:transform .05s,opacity .15s;
+  }
+  button:active{transform:scale(.98)}
+  .btn-primary{background:var(--primary);color:#fff;width:100%}
+  .btn-success{background:var(--success);color:#fff;width:100%}
+  .btn-danger{background:var(--danger);color:#fff}
+  .btn-warning{background:var(--warning);color:#000}
+  .btn-secondary{background:#e9ecef;color:#333}
+  .btn-sm{padding:6px 10px;font-size:13px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  #scanner{width:100%;border-radius:8px;overflow:hidden;background:#000}
+  #scanner video{width:100% !important;height:auto !important;border-radius:8px}
+  .hidden{display:none !important}
+  .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+  .badge-success{background:#d1e7dd;color:#0a3622}
+  .badge-warn{background:#fff3cd;color:#664d03}
+  .badge-info{background:#cfe2ff;color:#052c65}
+  .badge-danger{background:#f8d7da;color:#58151c}
+  .toast{
+    position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+    background:#212529;color:#fff;padding:10px 18px;border-radius:24px;font-size:14px;
+    z-index:200;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw;text-align:center;
+  }
+  .toast.show{opacity:.96}
+  .toast.success{background:var(--success)}
+  .toast.error{background:var(--danger)}
+  .toast.warn{background:var(--warning);color:#000}
+
+  details{background:#f8f9fa;border-radius:8px;padding:6px 10px;margin-top:6px}
+  details summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:600}
+
+  .alert{padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:13px}
+  .alert-warning{background:#fff3cd;color:#664d03;border:1px solid #ffecb5}
+  .alert-info{background:#cff4fc;color:#055160;border:1px solid #b6effb}
+  .alert-danger{background:#f8d7da;color:#58151c;border:1px solid #f1aeb5}
+  .alert-success{background:#d1e7dd;color:#0f5132;border:1px solid #badbcc}
+
+  /* form */
+  .form-grid{display:grid;grid-template-columns:1fr;gap:8px}
+  .form-grid .label-input{display:flex;align-items:center;gap:8px}
+  .form-grid .label-input label{margin:0;flex:0 0 80px;text-align:right;font-size:13px;color:#333}
+  .form-grid .label-input input{flex:1}
+
+  /* autocomplete */
+  .ac-wrap{position:relative;flex:1}
+  .ac-list{
+    position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid var(--border);border-radius:8px;
+    max-height:240px;overflow-y:auto;z-index:30;box-shadow:0 4px 12px rgba(0,0,0,.1);margin-top:2px;
+  }
+  .ac-list div{padding:8px 10px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px}
+  .ac-list div:hover,.ac-list div.active{background:#e7f1ff}
+  .ac-list .name{font-weight:500}
+  .ac-list .code{font-size:11px;color:var(--muted);font-family:monospace}
+  .ac-list .has-bc{color:#198754}
+
+  /* report table */
+  table.report{width:100%;border-collapse:collapse;font-size:13px}
+  table.report th,table.report td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  table.report th{background:#f1f3f5;font-weight:600;color:#444;font-size:12px;position:sticky;top:0}
+  table.report td.qty{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+  .diff-pos{color:var(--primary);font-weight:700}
+  .diff-neg{color:var(--danger);font-weight:700}
+  .diff-zero{color:var(--success)}
+  .diff-na{color:var(--danger);font-weight:600;font-size:12px}
+  .row-na{background:#fde2e2}
+  .delete-x{color:var(--danger);background:none;border:none;cursor:pointer;padding:4px 8px;font-size:16px;font-weight:bold}
+
+  .small{font-size:11px;color:var(--muted)}
+  .muted{color:var(--muted)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:12px;background:#e9ecef;font-size:11px;font-family:monospace}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📦 ระบบตรวจสอบยารับเข้า Substock</h1>
+  <div class="sub">
+    <span id="hdrInfo">รอบเบิก: -</span>
+    <span id="hdrConn"><span class="badge badge-warn">ยังไม่เชื่อมต่อ</span></span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ การตั้งค่า ============ -->
+  <div class="card">
+    <h2>⚙️ การตั้งค่า / เชื่อมต่อ
+      <button class="btn-sm btn-secondary" id="toggleSettings">ซ่อน/แสดง</button>
+    </h2>
+    <div id="settingsBody">
+      <label>Google Apps Script Web App URL</label>
+      <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      <div style="height:8px"></div>
+      <button class="btn-primary" id="connectBtn">🔌 เชื่อมต่อ & โหลดทะเบียน</button>
+      <div class="small" id="cfgStatus" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <!-- ============ Scanner ============ -->
+  <div class="card">
+    <h2>📷 กรอบ Scan</h2>
+    <div id="scanner" class="hidden"></div>
+    <div id="scannerControls">
+      <button class="btn-primary" id="startScan">▶️ เริ่ม Scan ด้วยกล้อง</button>
+    </div>
+    <div id="scannerActive" class="hidden" style="margin-top:6px">
+      <button class="btn-danger" id="stopScan" style="width:100%">⏸ หยุด Scan</button>
+    </div>
+    <details>
+      <summary>ป้อน Barcode ด้วยตนเอง / USB scanner</summary>
+      <div style="margin-top:6px" class="row">
+        <input type="text" id="manualBarcode" placeholder="พิมพ์/ยิง barcode..." autocomplete="off" />
+        <button class="btn-secondary" id="manualSubmit" style="flex:0 0 70px">ค้นหา</button>
+      </div>
+    </details>
+  </div>
+
+  <!-- ============ ฟอร์มกรอกข้อมูล ============ -->
+  <div class="card">
+    <h2>📝 ฟอร์มข้อมูลยา</h2>
+    <div id="newDrugInfo" class="alert alert-warning hidden">
+      ⚠️ <span id="newDrugMsg">บาร์โค้ดนี้ไม่มีในทะเบียน — พิมพ์ชื่อยาเพื่อเลือกจากทะเบียน หรือกรอกใหม่</span>
+    </div>
+
+    <div class="form-grid">
+      <div class="label-input">
+        <label>รอบเบิก</label>
+        <input type="text" id="fRound" placeholder="เช่น 690427DS_SST01" autocomplete="off" />
+      </div>
+
+      <div class="label-input">
+        <label>รหัส Barcode</label>
+        <input type="text" id="fBarcode" placeholder="(scan หรือพิมพ์)" autocomplete="off" />
+      </div>
+
+      <div class="label-input">
+        <label>ชื่อยา</label>
+        <div class="ac-wrap">
+          <input type="text" id="fName" placeholder="ชื่อยา (พิมพ์เพื่อค้นในทะเบียน)" autocomplete="off" />
+          <div class="ac-list hidden" id="fNameAc"></div>
+        </div>
+      </div>
+
+      <div class="label-input">
+        <label>รหัสยา</label>
+        <input type="text" id="fCode" placeholder="รหัสยาคลัง (code1)" autocomplete="off" />
+      </div>
+
+      <div class="label-input">
+        <label>จำนวนรับ</label>
+        <input type="number" id="fQty" min="1" placeholder="จำนวน" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button class="btn-secondary" id="addRegBtn" style="flex:1">➕ เพิ่มรายการ</button>
+      <button class="btn-success" id="saveBtn" style="flex:1">💾 บันทึก</button>
+    </div>
+    <div class="small" style="margin-top:6px">
+      <b>เพิ่มรายการ</b> = บันทึกยานี้ลงทะเบียน &nbsp;|&nbsp; <b>บันทึก</b> = เพิ่มเข้ารายงานด้านล่าง
+    </div>
+  </div>
+
+  <!-- ============ รายงานรอบเบิก ============ -->
+  <div class="card">
+    <h2>📋 รายงานรับยารอบเบิก
+      <span><span id="reportCount" class="badge badge-info">0</span></span>
+    </h2>
+    <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+      <table class="report" id="reportTbl">
+        <thead>
+          <tr>
+            <th style="width:40%">ชื่อยา</th>
+            <th style="width:18%;text-align:right">จำนวนรับ</th>
+            <th style="width:32%;text-align:right">ผลตรวจสอบ</th>
+            <th style="width:10%"></th>
+          </tr>
+        </thead>
+        <tbody id="reportBody">
+          <tr><td colspan="4" class="muted" style="text-align:center;padding:18px">ยังไม่มีรายการ</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn-secondary btn-sm" id="clearReport" style="flex:1">🗑 ล้างรายงาน</button>
+      <button class="btn-secondary btn-sm" id="reloadDispense" style="flex:1">🔄 โหลดจำนวนจ่ายใหม่</button>
+    </div>
+    <div style="margin-top:10px">
+      <button class="btn-success" id="submitBtn">✅ เสร็จสิ้นการตรวจรับ — ส่งรายงาน</button>
+    </div>
+    <div class="small" style="margin-top:6px">
+      ส่งรายงานจะสร้าง sheet ใหม่ชื่อ <span class="pill" id="targetSheetName">{รอบเบิก}_check</span>
+    </div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   ระบบตรวจสอบยารับเข้า Substock - frontend
+   ========================================================= */
+
+const KEY = {
+  cfg:    'pharm_cfg_v2',
+  reg:    'pharm_registry_v2',
+  rounds: 'pharm_rounds_v2',
+  round:  'pharm_round_v2',         // current round name
+  disp:   'pharm_dispense_v2',      // {round: {code: amount}}
+  report: 'pharm_report_v2'         // {round: [items...]}
+};
+
+const $ = id => document.getElementById(id);
+
+/* -------------- Utilities -------------- */
+function toast(msg, type){
+  const t = $('toast'); t.textContent = msg;
+  t.className = 'toast show ' + (type||'');
+  clearTimeout(t._h);
+  t._h = setTimeout(()=>{ t.className = 'toast'; }, 2800);
+}
+function loadJSON(k, fb){ try{return JSON.parse(localStorage.getItem(k)) ?? fb;}catch(e){return fb;} }
+function saveJSON(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
+function escapeHtml(s){
+  return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function beep(freq){
+  try{
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = freq||880; o.type='square';
+    g.gain.setValueAtTime(0.18, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+0.15);
+    o.start(); o.stop(ctx.currentTime+0.15);
+  }catch(e){}
+}
+
+/* -------------- Config / state -------------- */
+function getCfg(){ return loadJSON(KEY.cfg, {url:''}); }
+function setCfg(c){ saveJSON(KEY.cfg, c); }
+function getRegistry(){ return loadJSON(KEY.reg, []); }
+function setRegistry(r){ saveJSON(KEY.reg, r); updateConnStatus(); }
+function getRounds(){ return loadJSON(KEY.rounds, []); }
+function setRounds(r){ saveJSON(KEY.rounds, r); }
+function getCurrentRound(){ return loadJSON(KEY.round, ''); }
+function setCurrentRound(r){ saveJSON(KEY.round, r); updateHeader(); updateTargetSheet(); }
+function getDispMap(round){
+  const all = loadJSON(KEY.disp, {});
+  return all[round] || null;
+}
+function setDispMap(round, map){
+  const all = loadJSON(KEY.disp, {});
+  all[round] = map;
+  saveJSON(KEY.disp, all);
+}
+function getReport(round){
+  const all = loadJSON(KEY.report, {});
+  return all[round] || [];
+}
+function setReport(round, list){
+  const all = loadJSON(KEY.report, {});
+  all[round] = list;
+  saveJSON(KEY.report, all);
+}
+
+function updateHeader(){
+  const r = getCurrentRound();
+  $('hdrInfo').textContent = 'รอบเบิก: ' + (r || '-');
+}
+function updateConnStatus(){
+  const reg = getRegistry();
+  if(reg.length > 0){
+    $('hdrConn').innerHTML = '<span class="badge badge-success">ทะเบียน '+reg.length+' รายการ</span>';
+  }else{
+    $('hdrConn').innerHTML = '<span class="badge badge-warn">ยังไม่เชื่อมต่อ</span>';
+  }
+}
+function updateTargetSheet(){
+  const r = getCurrentRound();
+  $('targetSheetName').textContent = r ? (r + '_check') : '{รอบเบิก}_check';
+}
+
+/* -------------- Server call -------------- */
+async function api(action, params){
+  const url = getCfg().url;
+  if(!url) throw new Error('ยังไม่ได้ตั้งค่า Web App URL');
+  const body = JSON.stringify(Object.assign({action}, params||{}));
+  const res = await fetch(url, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body
+  });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  if(data.status !== 'ok') throw new Error(data.message || 'unknown error');
+  return data.data;
+}
+
+/* -------------- Init / connect -------------- */
+$('toggleSettings').onclick = () => $('settingsBody').classList.toggle('hidden');
+
+function loadCfgUI(){
+  $('cfgUrl').value = getCfg().url || '';
+  $('fRound').value = getCurrentRound();
+  updateHeader();
+  updateConnStatus();
+  updateTargetSheet();
+}
+
+$('connectBtn').onclick = async () => {
+  const url = $('cfgUrl').value.trim();
+  if(!url){ toast('กรุณาใส่ URL','error'); return; }
+  setCfg({url});
+  $('cfgStatus').textContent = 'กำลังเชื่อมต่อ...';
+  try{
+    const data = await api('init');
+    setRegistry(data.registry || []);
+    setRounds(data.rounds || []);
+    $('cfgStatus').innerHTML = '✅ เชื่อมต่อ <b>' + escapeHtml(data.spreadsheetName || '') + '</b><br>'
+      + 'ทะเบียน ' + (data.registry||[]).length + ' รายการ · '
+      + 'รอบเบิก ' + (data.rounds||[]).length + ' รอบ';
+    toast('เชื่อมต่อสำเร็จ','success');
+    $('settingsBody').classList.add('hidden');
+    renderReport();
+  }catch(err){
+    $('cfgStatus').innerHTML = '❌ ' + escapeHtml(err.message);
+    toast('เชื่อมต่อไม่สำเร็จ: ' + err.message, 'error');
+  }
+};
+
+/* -------------- Round handling -------------- */
+$('fRound').addEventListener('change', onRoundChange);
+$('fRound').addEventListener('blur', onRoundChange);
+
+async function onRoundChange(){
+  const newRound = $('fRound').value.trim();
+  if(!newRound) return;
+  if(newRound === getCurrentRound()) return;
+  setCurrentRound(newRound);
+
+  // ลองโหลด dispense map ของรอบนี้ ถ้ายังไม่มี
+  const have = getDispMap(newRound);
+  if(!have){
+    await loadDispenseForRound(newRound);
+  }
+  renderReport();
+}
+
+async function loadDispenseForRound(round){
+  if(!round) return;
+  if(!getCfg().url){ toast('ยังไม่เชื่อมต่อ Web App','warn'); return; }
+  try{
+    const data = await api('getRound', {round});
+    const map = {};
+    (data.rows||[]).forEach(r => map[r.code] = r.amount);
+    setDispMap(round, map);
+    toast('โหลดข้อมูลรอบ "' + round + '" สำเร็จ ('+ (data.rows||[]).length +' รายการ)', 'success');
+  }catch(err){
+    toast('โหลดรอบไม่สำเร็จ: ' + err.message, 'error');
+  }
+}
+
+$('reloadDispense').onclick = () => {
+  const r = getCurrentRound();
+  if(!r){ toast('ยังไม่ได้ตั้งรอบเบิก','warn'); return; }
+  loadDispenseForRound(r).then(() => recomputeReport());
+};
+
+/* -------------- Barcode scanner -------------- */
+let scanner = null, scanning = false;
+$('startScan').onclick = async () => {
+  if(scanning) return;
+  $('scanner').classList.remove('hidden');
+  $('scannerControls').classList.add('hidden');
+  $('scannerActive').classList.remove('hidden');
+  try{
+    scanner = new Html5Qrcode("scanner");
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps:10,
+        qrbox:{width:280,height:140},
+        aspectRatio:1.4,
+        formatsToSupport:[
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.ITF,
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.DATA_MATRIX,
+          Html5QrcodeSupportedFormats.CODE_93
+        ]
+      },
+      onScan,
+      ()=>{}
+    );
+    scanning = true;
+  }catch(err){
+    toast('เปิดกล้องไม่ได้: ' + err.message, 'error');
+    $('scanner').classList.add('hidden');
+    $('scannerControls').classList.remove('hidden');
+    $('scannerActive').classList.add('hidden');
+  }
+};
+
+$('stopScan').onclick = stopScanner;
+async function stopScanner(){
+  if(scanner && scanning){
+    try{ await scanner.stop(); await scanner.clear(); }catch(e){}
+    scanning = false;
+  }
+  $('scanner').classList.add('hidden');
+  $('scannerControls').classList.remove('hidden');
+  $('scannerActive').classList.add('hidden');
+}
+
+let lastScan = {code:'', t:0};
+async function onScan(decoded){
+  const now = Date.now();
+  if(decoded === lastScan.code && (now - lastScan.t) < 2500) return;
+  lastScan = {code:decoded, t:now};
+  beep(880);
+  await stopScanner();
+  handleBarcode(decoded);
+}
+
+/* -------------- Manual barcode -------------- */
+$('manualSubmit').onclick = () => {
+  const v = $('manualBarcode').value.trim();
+  if(v){ $('manualBarcode').value=''; handleBarcode(v); }
+};
+$('manualBarcode').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); $('manualSubmit').click(); }
+});
+
+/* -------------- Handle barcode → fill form -------------- */
+function handleBarcode(bc){
+  if(!getCurrentRound() && !$('fRound').value.trim()){
+    toast('กรุณาใส่รอบเบิกก่อน','warn');
+    $('fRound').focus();
+    return;
+  }
+  // ensure round saved
+  const newR = $('fRound').value.trim();
+  if(newR && newR !== getCurrentRound()){ setCurrentRound(newR); loadDispenseForRound(newR); }
+
+  $('fBarcode').value = bc;
+  const reg = getRegistry();
+  const found = reg.find(r => r.barcode && r.barcode === bc);
+  if(found){
+    $('newDrugInfo').classList.add('hidden');
+    $('fName').value = found.name;
+    $('fCode').value = found.code;
+    $('fName').readOnly = true;
+    $('fCode').readOnly = true;
+    $('fQty').focus();
+    $('fQty').select();
+    beep(1000);
+  }else{
+    $('newDrugInfo').classList.remove('hidden');
+    $('newDrugMsg').textContent = 'บาร์โค้ดนี้ยังไม่มีในทะเบียน — พิมพ์ชื่อยาเพื่อเลือก หรือกรอกใหม่';
+    $('fName').value = '';
+    $('fCode').value = '';
+    $('fName').readOnly = false;
+    $('fCode').readOnly = false;
+    $('fName').focus();
+    beep(440);
+  }
+}
+
+/* -------------- Autocomplete ชื่อยา -------------- */
+const fName = $('fName'), fNameAc = $('fNameAc');
+let acIdx = -1, acItems = [];
+
+fName.addEventListener('input', renderAutocomplete);
+fName.addEventListener('focus', renderAutocomplete);
+fName.addEventListener('blur', () => setTimeout(()=> fNameAc.classList.add('hidden'), 150));
+fName.addEventListener('keydown', e => {
+  if(fNameAc.classList.contains('hidden')) return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); acIdx = Math.min(acItems.length-1, acIdx+1); highlight(); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); acIdx = Math.max(0, acIdx-1); highlight(); }
+  else if(e.key === 'Enter' && acIdx >= 0){ e.preventDefault(); pickAc(acItems[acIdx]); }
+  else if(e.key === 'Escape'){ fNameAc.classList.add('hidden'); }
+});
+
+function renderAutocomplete(){
+  if(fName.readOnly){ fNameAc.classList.add('hidden'); return; }
+  const q = fName.value.trim().toLowerCase();
+  if(!q){ fNameAc.classList.add('hidden'); return; }
+  const reg = getRegistry();
+  acItems = reg.filter(r => r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)).slice(0,15);
+  if(acItems.length === 0){ fNameAc.classList.add('hidden'); return; }
+  fNameAc.innerHTML = acItems.map((r,i) => `
+    <div data-i="${i}">
+      <div class="name">${escapeHtml(r.name)}</div>
+      <div class="code">${escapeHtml(r.code)} ${r.barcode ? '· <span class="has-bc">📷 มี barcode</span>' : ''}</div>
+    </div>
+  `).join('');
+  fNameAc.classList.remove('hidden');
+  acIdx = -1;
+  fNameAc.querySelectorAll('div[data-i]').forEach(el => {
+    el.onmousedown = (e) => { e.preventDefault(); pickAc(acItems[+el.dataset.i]); };
+  });
+}
+function highlight(){
+  fNameAc.querySelectorAll('div[data-i]').forEach((el,i) => el.classList.toggle('active', i===acIdx));
+}
+function pickAc(item){
+  $('fName').value = item.name;
+  $('fCode').value = item.code;
+  $('fName').readOnly = true;   // จะลงทะเบียนแบบ "ผูก barcode" ไม่ให้แก้ชื่อ
+  $('fCode').readOnly = true;
+  fNameAc.classList.add('hidden');
+  $('newDrugMsg').textContent = 'จะ "ผูก" barcode นี้กับยา "' + item.name + '" — กด [เพิ่มรายการ]';
+  $('newDrugInfo').classList.remove('hidden');
+  $('fName').dataset.linkMode = '1';   // link existing
+  $('fQty').focus();
+}
+
+/* แก้ทันทีถ้าผู้ใช้แก้ชื่อยา/รหัสยา ต้องเป็นโหมดเพิ่มใหม่ */
+['fName','fCode'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    if(!$(id).readOnly){
+      $('fName').dataset.linkMode = '';
+    }
+  });
+});
+
+/* -------------- เพิ่มรายการ (ลงทะเบียน) -------------- */
+$('addRegBtn').onclick = async () => {
+  const bc = $('fBarcode').value.trim();
+  const name = $('fName').value.trim();
+  const code = $('fCode').value.trim();
+  if(!bc){ toast('ยังไม่มี barcode','error'); return; }
+  if(!name || !code){ toast('กรุณากรอกชื่อยา และ รหัสยาคลัง','error'); return; }
+
+  const reg = getRegistry();
+  const existing = reg.find(r => r.barcode === bc);
+  if(existing){ toast('Barcode นี้มีในทะเบียนแล้ว','warn'); return; }
+
+  const linkMode = $('fName').dataset.linkMode === '1';
+  $('addRegBtn').disabled = true;
+  try{
+    if(linkMode){
+      // ผูก barcode กับ row ที่ code ตรง
+      await api('linkBarcode', {barcode:bc, code});
+      const r = reg.find(x => x.code === code);
+      if(r){ r.barcode = bc; setRegistry(reg); }
+      toast('ผูก barcode กับ "' + name + '" สำเร็จ','success');
+    }else{
+      // เพิ่มยาใหม่
+      await api('addDrug', {barcode:bc, name, code});
+      reg.push({barcode:bc, name, code});
+      setRegistry(reg);
+      toast('เพิ่มยา "' + name + '" ลงทะเบียนสำเร็จ','success');
+    }
+    // หลังลงทะเบียน → ตั้งค่า readonly + ให้ใส่ qty ต่อ
+    $('newDrugInfo').classList.add('hidden');
+    $('fName').readOnly = true;
+    $('fCode').readOnly = true;
+    $('fName').dataset.linkMode = '';
+    $('fQty').focus();
+  }catch(err){
+    toast('ลงทะเบียนไม่สำเร็จ: ' + err.message, 'error');
+  }finally{
+    $('addRegBtn').disabled = false;
+  }
+};
+
+/* -------------- บันทึก (เข้ารายงานล่าง) -------------- */
+$('saveBtn').onclick = () => {
+  const round = $('fRound').value.trim();
+  const bc = $('fBarcode').value.trim();
+  const name = $('fName').value.trim();
+  const code = $('fCode').value.trim();
+  const qty = parseInt($('fQty').value, 10);
+
+  if(!round){ toast('กรุณาใส่รอบเบิก','error'); $('fRound').focus(); return; }
+  if(!bc){ toast('ยังไม่มี barcode','error'); return; }
+  if(!name || !code){ toast('ยังไม่มีชื่อยา/รหัสยา — กด "เพิ่มรายการ" ก่อน','error'); return; }
+  if(!qty || qty < 1){ toast('จำนวนรับไม่ถูกต้อง','error'); $('fQty').focus(); return; }
+
+  // ตรวจว่าอยู่ในทะเบียนแล้ว
+  const reg = getRegistry();
+  if(!reg.some(r => r.barcode === bc)){
+    toast('Barcode ยังไม่ได้ลงทะเบียน — กด "เพิ่มรายการ" ก่อน','error');
+    return;
+  }
+
+  if(round !== getCurrentRound()){
+    setCurrentRound(round);
+    loadDispenseForRound(round); // async, OK
+  }
+
+  const dispMap = getDispMap(round) || {};
+  const dispensed = (code in dispMap) ? dispMap[code] : null;
+  const item = {
+    time: new Date().toISOString(),
+    barcode: bc,
+    name: name,
+    code: code,
+    received: qty,
+    dispensed: dispensed,
+    diff: (dispensed===null) ? null : (qty - dispensed),
+    notFound: (dispensed === null)
+  };
+  const list = getReport(round);
+  list.push(item);
+  setReport(round, list);
+  renderReport();
+
+  // clear form (ยกเว้น รอบเบิก)
+  $('fBarcode').value = '';
+  $('fName').value = '';
+  $('fCode').value = '';
+  $('fQty').value = '';
+  $('fName').readOnly = false;
+  $('fCode').readOnly = false;
+  $('fName').dataset.linkMode = '';
+  $('newDrugInfo').classList.add('hidden');
+  beep(1320);
+  toast('บันทึก: ' + name + ' ×' + qty,'success');
+};
+
+/* -------------- รายงาน -------------- */
+function renderReport(){
+  const round = getCurrentRound();
+  const list = getReport(round);
+  $('reportCount').textContent = list.length;
+  const body = $('reportBody');
+  if(list.length === 0){
+    body.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center;padding:18px">ยังไม่มีรายการ</td></tr>';
+    return;
+  }
+  body.innerHTML = list.map((it,i) => {
+    let diffHtml;
+    if(it.notFound){
+      diffHtml = '<span class="diff-na">ไม่พบในรอบเบิก</span>';
+    }else if(it.diff > 0){
+      diffHtml = '<span class="diff-pos">+' + it.diff + '</span> <span class="small">(จ่าย ' + it.dispensed + ')</span>';
+    }else if(it.diff < 0){
+      diffHtml = '<span class="diff-neg">' + it.diff + '</span> <span class="small">(จ่าย ' + it.dispensed + ')</span>';
+    }else{
+      diffHtml = '<span class="diff-zero">0</span> <span class="small">(จ่าย ' + it.dispensed + ')</span>';
+    }
+    return `<tr class="${it.notFound?'row-na':''}">
+      <td>
+        <div>${escapeHtml(it.name)}</div>
+        <div class="small">${escapeHtml(it.code)}</div>
+      </td>
+      <td class="qty">${it.received}</td>
+      <td class="qty">${diffHtml}</td>
+      <td><button class="delete-x" data-i="${i}" title="ลบ">×</button></td>
+    </tr>`;
+  }).join('');
+  body.querySelectorAll('.delete-x').forEach(b => {
+    b.onclick = () => {
+      const i = +b.dataset.i;
+      const list = getReport(round);
+      list.splice(i,1);
+      setReport(round, list);
+      renderReport();
+    };
+  });
+}
+
+function recomputeReport(){
+  const round = getCurrentRound();
+  const list = getReport(round);
+  const dispMap = getDispMap(round) || {};
+  list.forEach(it => {
+    const d = (it.code in dispMap) ? dispMap[it.code] : null;
+    it.dispensed = d;
+    it.diff = (d===null) ? null : (it.received - d);
+    it.notFound = (d === null);
+  });
+  setReport(round, list);
+  renderReport();
+}
+
+$('clearReport').onclick = () => {
+  const round = getCurrentRound();
+  if(!round) return;
+  if(!confirm('ล้างรายงานของรอบ "' + round + '"? (เฉพาะในเครื่องนี้ ไม่กระทบ Google Sheet)')) return;
+  setReport(round, []);
+  renderReport();
+  toast('ล้างรายงานแล้ว','success');
+};
+
+/* -------------- ส่งรายงาน -------------- */
+$('submitBtn').onclick = async () => {
+  const round = getCurrentRound();
+  if(!round){ toast('ยังไม่ได้ตั้งรอบเบิก','error'); return; }
+  const list = getReport(round);
+  if(list.length === 0){ toast('ไม่มีรายการในรายงาน','error'); return; }
+  if(!confirm('ส่งรายงานของ "' + round + '" จำนวน ' + list.length + ' รายการ?\n(จะสร้าง sheet "' + round + '_check" ใน Google Sheet)')) return;
+
+  $('submitBtn').disabled = true;
+  $('submitBtn').textContent = 'กำลังส่ง...';
+  try{
+    const res = await api('submitReport', {round, items:list});
+    toast('✅ ส่งรายงานสำเร็จ: ' + res.sheet,'success');
+    if(confirm('ส่งสำเร็จ! ล้างรายงานในเครื่องเพื่อเริ่มรอบใหม่?')){
+      setReport(round, []);
+      renderReport();
+    }
+  }catch(err){
+    toast('❌ ส่งไม่สำเร็จ: ' + err.message,'error');
+  }finally{
+    $('submitBtn').disabled = false;
+    $('submitBtn').textContent = '✅ เสร็จสิ้นการตรวจรับ — ส่งรายงาน';
+  }
+};
+
+/* -------------- Init -------------- */
+loadCfgUI();
+renderReport();
+if(!getCfg().url){
+  $('settingsBody').classList.remove('hidden');
+}else{
+  $('settingsBody').classList.add('hidden');
+  // auto-connect on startup
+  $('connectBtn').click();
+}
+
+</script>
+
+</body>
+</html>
